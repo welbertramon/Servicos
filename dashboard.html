@@ -1110,6 +1110,38 @@ function loadStoreData() {
   }
 }
 
+// Atalho do repositório (Sol): carrega dados/servicos.json publicado no GitHub
+// e usa a base mais recente para a loja, sem alterar o fluxo de importação manual.
+let _repoServices = null;
+async function loadRepoServices() {
+  try {
+    const res = await fetch('dados/servicos.json?ts=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || !Array.isArray(data.rows) || !data.rows.length) return;
+    _repoServices = data;
+    applyRepoServices();
+  } catch(e) { /* sem arquivo no repositório: segue o fluxo atual */ }
+}
+function applyRepoServices() {
+  if (!_repoServices) return;
+  const loja = _repoServices.loja || 'BH Sul';
+  const repoTs = Date.parse(_repoServices.updatedAt || '') || 0;
+  const localTs = Number(localStorage.getItem('painel_repoUpdatedAt') || 0);
+  if (storeData[loja] && storeData[loja].length && repoTs <= localTs) return;
+  const rows = fixColumnShift(_repoServices.rows.map(r => ({ ...r, __loja: loja })));
+  storeData[loja] = rows;
+  try { localStorage.setItem('painel_repoUpdatedAt', String(repoTs)); } catch(e) {}
+  saveStoreData();
+  rebuildRawData();
+  populateFilters();
+  filteredData = [...rawData];
+  renderAll();
+  const svcCount = rows.filter(r => isService(r)).length;
+  const ts = new Date().toLocaleString('pt-BR');
+  document.getElementById('last-update').textContent = `Atualizado: ${ts} — ${svcCount} serviços (${loja}, via repositório)`;
+}
+
 const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxrfxOUIuYQ_4COBkwSUTxDf9qXAOlTOAGkEAuvNpaHt98DUEN3VGKGaKB1sVyrPZy6/exec';
 
 function loadConfig() { /* URL fixa — nada a carregar */ }
@@ -1201,6 +1233,7 @@ async function loadData() {
     populateFilters();
     filteredData = [...rawData];
     renderAll();
+    applyRepoServices();
 
     const ts = new Date().toLocaleString('pt-BR');
     const svcCount = rawData.filter(r => isService(r)).length;
@@ -2702,6 +2735,7 @@ function showApp() {
   loadStoreData();
   loadConfig();
   loadData();
+  loadRepoServices();
 }
 
 // ───────────────────────────────────────────────
